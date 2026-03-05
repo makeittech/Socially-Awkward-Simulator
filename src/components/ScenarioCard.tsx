@@ -25,13 +25,6 @@ const ICON_MAP: Record<string, React.ElementType> = {
 export const ScenarioCard: React.FC<ScenarioCardProps> = ({ scenario, onSelect }) => {
   const IconComponent = ICON_MAP[scenario.icon] || HelpCircle;
 
-  const difficultyColor = {
-    Easy: 'text-emerald-400 border-emerald-400/20 bg-emerald-400/5',
-    Medium: 'text-yellow-400 border-yellow-400/20 bg-yellow-400/5',
-    Hard: 'text-orange-400 border-orange-400/20 bg-orange-400/5',
-    Cringe: 'text-red-400 border-red-400/20 bg-red-400/5',
-  }[scenario.difficulty];
-
   return (
     <motion.button
       whileHover={{ scale: 1.02, backgroundColor: 'rgba(255,255,255,0.03)' }}
@@ -43,9 +36,6 @@ export const ScenarioCard: React.FC<ScenarioCardProps> = ({ scenario, onSelect }
         <div className="p-3 rounded-xl bg-zinc-800 text-zinc-400 group-hover:text-blue-400 transition-colors">
           <IconComponent size={24} />
         </div>
-        <span className={`text-[10px] font-mono px-2 py-1 rounded border uppercase tracking-widest ${difficultyColor}`}>
-          {scenario.difficulty}
-        </span>
       </div>
       
       <div>

@@ -23,6 +23,9 @@ export type SimulationState = {
   messages: Message[];
   awkwardness: number; // 0 to 100
   isGameOver: boolean;
+  isWon: boolean;
+  dismissedSuccess: boolean;
   feedback: string | null;
   isChallengeMode: boolean;
+  zeroAwkwardnessCount: number;
 };

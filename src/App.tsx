@@ -15,8 +15,11 @@ export default function App() {
     messages: [],
     awkwardness: 10,
     isGameOver: false,
+    isWon: false,
+    dismissedSuccess: false,
     feedback: null,
     isChallengeMode: false,
+    zeroAwkwardnessCount: 0,
   });
   const [isLoading, setIsLoading] = useState(false);
 
@@ -50,7 +53,10 @@ export default function App() {
       messages: [{ role: 'model', text: scenario.initialMessage }],
       awkwardness: 15,
       isGameOver: false,
+      isWon: false,
+      dismissedSuccess: false,
       feedback: null,
+      zeroAwkwardnessCount: 0,
     }));
 
     const audioData = await generateTTS(scenario.initialMessage, scenario.voiceName);
@@ -84,14 +90,21 @@ export default function App() {
       }
 
       const newAwkwardness = Math.min(Math.max(state.awkwardness + response.awkwardnessDelta, 0), 100);
+      
+      const newZeroCount = newAwkwardness === 0 ? state.zeroAwkwardnessCount + 1 : 0;
+      const isSuccess = newZeroCount >= 2;
       const isGameOver = newAwkwardness >= 100 || response.isGameOver;
 
       setState(prev => ({
         ...prev,
         messages: [...prev.messages, modelMessage],
         awkwardness: newAwkwardness,
+        zeroAwkwardnessCount: newZeroCount,
         isGameOver,
-        feedback: response.feedback || (newAwkwardness >= 100 ? "You've reached critical awkwardness. The social fabric has dissolved." : null),
+        isWon: prev.isWon || isSuccess,
+        feedback: isSuccess && !prev.isWon
+          ? "Incredible. You've achieved social nirvana. The interaction is perfectly natural."
+          : (isGameOver ? (response.feedback || "You've reached critical awkwardness. The social fabric has dissolved.") : prev.feedback),
       }));
     } catch (error) {
       console.error(error);
@@ -107,8 +120,15 @@ export default function App() {
       messages: [],
       awkwardness: 10,
       isGameOver: false,
+      isWon: false,
+      dismissedSuccess: false,
       feedback: null,
+      zeroAwkwardnessCount: 0,
     }));
+  };
+
+  const dismissSuccess = () => {
+    setState(prev => ({ ...prev, dismissedSuccess: true }));
   };
 
   const toggleChallengeMode = () => {
@@ -239,32 +259,42 @@ export default function App() {
                   </div>
                 </div>
 
-                {state.isGameOver && (
+                {(state.isGameOver || (state.isWon && !state.dismissedSuccess)) && (
                   <motion.div 
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
-                    className={`p-6 rounded-2xl border ${state.awkwardness >= 100 ? 'bg-red-500/10 border-red-500/30' : 'bg-emerald-500/10 border-emerald-500/30'}`}
+                    className={`p-6 rounded-2xl border ${state.isGameOver ? 'bg-red-500/10 border-red-500/30' : 'bg-emerald-500/10 border-emerald-500/30'}`}
                   >
                     <div className="flex items-center gap-3 mb-4">
-                      {state.awkwardness >= 100 ? (
+                      {state.isGameOver ? (
                         <ShieldAlert className="text-red-400" size={24} />
                       ) : (
                         <Trophy className="text-emerald-400" size={24} />
                       )}
                       <h3 className="font-bold text-lg">
-                        {state.awkwardness >= 100 ? 'Simulation Failed' : 'Simulation Complete'}
+                        {state.isGameOver ? 'Simulation Failed' : 'Simulation Complete'}
                       </h3>
                     </div>
                     <p className="text-sm text-zinc-300 mb-6 leading-relaxed">
                       {state.feedback}
                     </p>
-                    <button 
-                      onClick={reset}
-                      className="w-full py-3 rounded-xl bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors flex items-center justify-center gap-2"
-                    >
-                      <RefreshCw size={14} />
-                      Return to Hub
-                    </button>
+                    <div className="space-y-3">
+                      {state.isWon && !state.isGameOver && (
+                        <button 
+                          onClick={dismissSuccess}
+                          className="w-full py-3 rounded-xl bg-emerald-500 text-black text-xs font-bold uppercase tracking-widest hover:bg-emerald-400 transition-colors flex items-center justify-center gap-2"
+                        >
+                          Continue Conversation
+                        </button>
+                      )}
+                      <button 
+                        onClick={reset}
+                        className="w-full py-3 rounded-xl bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors flex items-center justify-center gap-2"
+                      >
+                        <RefreshCw size={14} />
+                        Return to Hub
+                      </button>
+                    </div>
                   </motion.div>
                 )}
               </div>

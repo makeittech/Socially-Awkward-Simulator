@@ -3,8 +3,22 @@ import { Message, Scenario } from "../types";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
 
-export async function generateTTS(text: string, voiceName: string) {
+async function withRetry<T>(fn: () => Promise<T>, retries = 2, delay = 1000): Promise<T> {
   try {
+    return await fn();
+  } catch (e: any) {
+    const isRateLimit = e?.message?.includes('429') || e?.status === 429;
+    if (retries > 0 && isRateLimit) {
+      console.warn(`API rate limited, retrying in ${delay}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return withRetry(fn, retries - 1, delay * 2);
+    }
+    throw e;
+  }
+}
+
+async function fetchTTSWithRetry(text: string, voiceName: string): Promise<string | null | undefined> {
+  return withRetry(async () => {
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash-preview-tts",
       contents: [{ parts: [{ text }] }],
@@ -18,8 +32,14 @@ export async function generateTTS(text: string, voiceName: string) {
       },
     });
     return response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+  }, 1, 500); // Fewer retries for TTS to keep it snappy
+}
+
+export async function generateTTS(text: string, voiceName: string) {
+  try {
+    return await fetchTTSWithRetry(text, voiceName);
   } catch (e) {
-    console.error("TTS failed", e);
+    console.error("TTS failed after retries or fatal error", e);
     return null;
   }
 }
@@ -46,7 +66,7 @@ export async function getNPCResponse(
     Output format MUST be JSON.
   `;
 
-  const response = await ai.models.generateContent({
+  const response = await withRetry(() => ai.models.generateContent({
     model: "gemini-3-flash-preview",
     contents: history.map(m => ({
       role: m.role,
@@ -67,7 +87,7 @@ export async function getNPCResponse(
         required: ["text", "awkwardnessDelta", "internalThought"]
       }
     }
-  });
+  }));
 
   try {
     const json = JSON.parse(response.text || '{}');
