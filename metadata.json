@@ -1,0 +1,5 @@
+{
+  "name": "Socially Awkward Simulator",
+  "description": "A training module for navigating life's most uncomfortable social moments. Practice your small talk, handle silences, and try to keep the Awkwardness Meter from redlining.",
+  "requestFramePermissions": ["microphone"]
+}
