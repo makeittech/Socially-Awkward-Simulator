@@ -35,7 +35,7 @@ export const AwkwardnessMeter: React.FC<AwkwardnessMeterProps> = ({ value }) => 
       <div className="flex justify-between items-end">
         <span className="text-[10px] tracking-widest text-zinc-500 uppercase">Awkwardness Level</span>
         <span className={cn("text-xs font-bold", percentage > 80 ? "animate-pulse" : "")}>
-          {percentage}%
+          {Math.round(percentage)}%
         </span>
       </div>
       

@@ -16,17 +16,42 @@ export default function App() {
     awkwardness: 10,
     isGameOver: false,
     feedback: null,
+    isChallengeMode: false,
   });
   const [isLoading, setIsLoading] = useState(false);
 
+  // Challenge Mode: Awkwardness growth over time
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    
+    if (state.scenario && !state.isGameOver && !isLoading && state.isChallengeMode) {
+      interval = setInterval(() => {
+        setState(prev => {
+          const nextAwkwardness = Math.min(prev.awkwardness + 0.1, 100);
+          const isGameOver = nextAwkwardness >= 100;
+          
+          return {
+            ...prev,
+            awkwardness: nextAwkwardness,
+            isGameOver,
+            feedback: isGameOver ? "The silence became unbearable. You've reached critical awkwardness." : prev.feedback
+          };
+        });
+      }, 500); // Grow every 500ms
+    }
+
+    return () => clearInterval(interval);
+  }, [state.scenario, state.isGameOver, isLoading, state.isChallengeMode]);
+
   const startScenario = async (scenario: Scenario) => {
-    setState({
+    setState(prev => ({
+      ...prev,
       scenario,
       messages: [{ role: 'model', text: scenario.initialMessage }],
       awkwardness: 15,
       isGameOver: false,
       feedback: null,
-    });
+    }));
 
     const audioData = await generateTTS(scenario.initialMessage, scenario.voiceName);
     if (audioData) {
@@ -76,13 +101,18 @@ export default function App() {
   };
 
   const reset = () => {
-    setState({
+    setState(prev => ({
+      ...prev,
       scenario: null,
       messages: [],
       awkwardness: 10,
       isGameOver: false,
       feedback: null,
-    });
+    }));
+  };
+
+  const toggleChallengeMode = () => {
+    setState(prev => ({ ...prev, isChallengeMode: !prev.isChallengeMode }));
   };
 
   return (
@@ -128,15 +158,32 @@ export default function App() {
                 <div className="p-8 rounded-3xl bg-blue-600/5 border border-blue-500/20 flex flex-col md:flex-row gap-8 items-center">
                   <div className="flex-1">
                     <h2 className="text-2xl font-bold mb-2">Welcome, Trainee.</h2>
-                    <p className="text-zinc-400 leading-relaxed">
+                    <p className="text-zinc-400 leading-relaxed mb-6">
                       This simulator prepares you for the most harrowing environments known to humanity: 
                       <span className="text-zinc-200"> everyday social interactions.</span> Choose a scenario 
                       to begin your calibration.
                     </p>
+                    
+                    <button 
+                      onClick={toggleChallengeMode}
+                      className={`flex items-center gap-3 px-6 py-3 rounded-2xl border transition-all ${
+                        state.isChallengeMode 
+                          ? 'bg-red-500/10 border-red-500/50 text-red-400' 
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      }`}
+                    >
+                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${state.isChallengeMode ? 'border-red-400' : 'border-zinc-600'}`}>
+                        {state.isChallengeMode && <div className="w-2 h-2 bg-red-400 rounded-full" />}
+                      </div>
+                      <div className="text-left">
+                        <div className="text-xs font-bold uppercase tracking-widest">Challenge Mode</div>
+                        <div className="text-[10px] opacity-60">Cringe grows during silence</div>
+                      </div>
+                    </button>
                   </div>
                   <div className="grid grid-cols-2 gap-4 w-full md:w-auto">
                     <div className="p-4 rounded-2xl bg-zinc-900/50 border border-zinc-800 text-center">
-                      <div className="text-2xl font-bold text-white">4</div>
+                      <div className="text-2xl font-bold text-white">{SCENARIOS.length}</div>
                       <div className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Modules</div>
                     </div>
                     <div className="p-4 rounded-2xl bg-zinc-900/50 border border-zinc-800 text-center">
@@ -162,7 +209,14 @@ export default function App() {
               <div className="lg:col-span-1 space-y-6">
                 <div className="p-6 rounded-2xl bg-zinc-900/50 border border-zinc-800 space-y-6">
                   <div>
-                    <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-widest mb-4">Live Status</h3>
+                    <div className="flex justify-between items-center mb-4">
+                      <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-widest">Live Status</h3>
+                      {state.isChallengeMode && (
+                        <span className="text-[9px] font-mono text-red-500 font-bold uppercase animate-pulse">
+                          Challenge Active
+                        </span>
+                      )}
+                    </div>
                     <AwkwardnessMeter value={state.awkwardness} />
                   </div>
                   

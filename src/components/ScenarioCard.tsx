@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Scenario } from '../types';
-import { HelpCircle, ChevronRight, ArrowUp, ShoppingBag, Hand, UserX } from 'lucide-react';
+import { HelpCircle, ChevronRight, ArrowUp, ShoppingBag, Hand, UserX, Utensils, Mail, Scissors, Dumbbell, Baby, Volume2, Handshake } from 'lucide-react';
 
 interface ScenarioCardProps {
   scenario: Scenario;
@@ -13,6 +13,13 @@ const ICON_MAP: Record<string, React.ElementType> = {
   ShoppingBag,
   Hand,
   UserX,
+  Utensils,
+  Mail,
+  Scissors,
+  Dumbbell,
+  Baby,
+  Volume2,
+  Handshake,
 };
 
 export const ScenarioCard: React.FC<ScenarioCardProps> = ({ scenario, onSelect }) => {

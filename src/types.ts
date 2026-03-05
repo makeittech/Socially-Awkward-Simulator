@@ -24,4 +24,5 @@ export type SimulationState = {
   awkwardness: number; // 0 to 100
   isGameOver: boolean;
   feedback: string | null;
+  isChallengeMode: boolean;
 };
