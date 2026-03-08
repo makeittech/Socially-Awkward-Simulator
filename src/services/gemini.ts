@@ -17,31 +17,44 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2, delay = 1000): Pr
   }
 }
 
+const ttsCache = new Map<string, string>();
+
 async function fetchTTSWithRetry(text: string, voiceName: string): Promise<string | null | undefined> {
-  return withRetry(async () => {
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-preview-tts",
-      contents: [{ parts: [{ text }] }],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
+  const cacheKey = `${voiceName}:${text}`;
+  if (ttsCache.has(cacheKey)) {
+    return ttsCache.get(cacheKey);
+  }
+
+  try {
+    const data = await withRetry(async () => {
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash-preview-tts",
+        contents: [{ parts: [{ text }] }],
+        config: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              // 'Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'
+              prebuiltVoiceConfig: { voiceName },
+            },
           },
         },
-      },
-    });
-    return response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-  }, 1, 500); // Fewer retries for TTS to keep it snappy
+      });
+      return response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    }, 1, 500);
+
+    if (data) {
+      ttsCache.set(cacheKey, data);
+    }
+    return data;
+  } catch (e: any) {
+    // If we're out of quota, we just return null and let the app continue without audio
+    return null;
+  }
 }
 
 export async function generateTTS(text: string, voiceName: string) {
-  try {
-    return await fetchTTSWithRetry(text, voiceName);
-  } catch (e) {
-    console.error("TTS failed after retries or fatal error", e);
-    return null;
-  }
+  return await fetchTTSWithRetry(text, voiceName);
 }
 
 export async function getNPCResponse(
@@ -101,5 +114,40 @@ export async function getNPCResponse(
       internalThought: "This is getting weird.",
       audioData: null
     };
+  }
+}
+
+export async function getHelpAdvice(
+  scenario: Scenario,
+  history: Message[],
+  currentAwkwardness: number
+) {
+  const systemInstruction = `
+    You are an expert social coach observing a "Socially Awkward Simulator".
+    Current Scenario: ${scenario.title} - ${scenario.description}
+    NPC Name: ${scenario.npcName}
+    NPC Role: ${scenario.npcRole}
+    Current Awkwardness Level: ${currentAwkwardness}/100
+    
+    The user is struggling and has asked for help. 
+    Analyze the conversation history and provide a short, actionable piece of advice (1-2 sentences) on what the user should say or do next to defuse the tension and lower the awkwardness.
+    Do not write the exact script for them, but give them a strong hint or strategy.
+  `;
+
+  try {
+    const response = await withRetry(() => ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: history.map(m => ({
+        role: m.role,
+        parts: [{ text: m.text }]
+      })),
+      config: {
+        systemInstruction,
+      }
+    }));
+    return response.text || "Try to acknowledge the awkwardness playfully or change the subject to something neutral.";
+  } catch (e) {
+    console.error("Failed to get help advice", e);
+    return "Take a deep breath. Try asking a simple, open-ended question to shift the focus.";
   }
 }

@@ -5,9 +5,18 @@ import { Scenario, Message, SimulationState } from './types';
 import { ScenarioCard } from './components/ScenarioCard';
 import { ChatInterface } from './components/ChatInterface';
 import { AwkwardnessMeter } from './components/AwkwardnessMeter';
-import { getNPCResponse, generateTTS } from './services/gemini';
+import { getNPCResponse, generateTTS, getHelpAdvice } from './services/gemini';
 import { playPCMBase64 } from './utils/audio';
-import { RefreshCw, ShieldAlert, Trophy, Home, Info } from 'lucide-react';
+import { RefreshCw, ShieldAlert, Trophy, Home, Info, Volume2, VolumeX, LifeBuoy } from 'lucide-react';
+
+declare global {
+  interface Window {
+    aistudio?: {
+      hasSelectedApiKey: () => Promise<boolean>;
+      openSelectKey: () => Promise<void>;
+    };
+  }
+}
 
 export default function App() {
   const [state, setState] = useState<SimulationState>({
@@ -22,6 +31,27 @@ export default function App() {
     zeroAwkwardnessCount: 0,
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [hasCustomKey, setHasCustomKey] = useState(false);
+  const [helpAdvice, setHelpAdvice] = useState<string | null>(null);
+  const [isGettingHelp, setIsGettingHelp] = useState(false);
+
+  useEffect(() => {
+    const checkKey = async () => {
+      if (window.aistudio?.hasSelectedApiKey) {
+        const hasKey = await window.aistudio.hasSelectedApiKey();
+        setHasCustomKey(hasKey);
+      }
+    };
+    checkKey();
+  }, []);
+
+  const handleSelectKey = async () => {
+    if (window.aistudio?.openSelectKey) {
+      await window.aistudio.openSelectKey();
+      setHasCustomKey(true);
+    }
+  };
 
   // Challenge Mode: Awkwardness growth over time
   useEffect(() => {
@@ -58,9 +88,10 @@ export default function App() {
       feedback: null,
       zeroAwkwardnessCount: 0,
     }));
+    setHelpAdvice(null);
 
     const audioData = await generateTTS(scenario.initialMessage, scenario.voiceName);
-    if (audioData) {
+    if (!isMuted && audioData) {
       playPCMBase64(audioData);
     }
   };
@@ -73,6 +104,7 @@ export default function App() {
     
     setState(prev => ({ ...prev, messages: newMessages }));
     setIsLoading(true);
+    setHelpAdvice(null);
 
     try {
       const response = await getNPCResponse(state.scenario, newMessages, state.awkwardness);
@@ -85,7 +117,7 @@ export default function App() {
         audioData: response.audioData,
       };
 
-      if (response.audioData) {
+      if (!isMuted && response.audioData) {
         playPCMBase64(response.audioData);
       }
 
@@ -125,6 +157,7 @@ export default function App() {
       feedback: null,
       zeroAwkwardnessCount: 0,
     }));
+    setHelpAdvice(null);
   };
 
   const dismissSuccess = () => {
@@ -133,6 +166,19 @@ export default function App() {
 
   const toggleChallengeMode = () => {
     setState(prev => ({ ...prev, isChallengeMode: !prev.isChallengeMode }));
+  };
+
+  const handleGetHelp = async () => {
+    if (!state.scenario || state.isGameOver || isGettingHelp) return;
+    setIsGettingHelp(true);
+    try {
+      const advice = await getHelpAdvice(state.scenario, state.messages, state.awkwardness);
+      setHelpAdvice(advice);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsGettingHelp(false);
+    }
   };
 
   return (
@@ -155,13 +201,30 @@ export default function App() {
           </div>
           
           {state.scenario && (
-            <button 
-              onClick={reset}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono uppercase tracking-widest hover:bg-zinc-800 transition-colors"
-            >
-              <Home size={14} />
-              Abort Sim
-            </button>
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setIsMuted(!isMuted)}
+                className={`p-2 rounded-xl border transition-colors ${isMuted ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'}`}
+                title={isMuted ? "Unmute Audio" : "Mute Audio (Saves Quota)"}
+              >
+                {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+              </button>
+              {!hasCustomKey && (
+                <button
+                  onClick={handleSelectKey}
+                  className="px-4 py-2 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-400 text-[10px] font-mono uppercase tracking-widest hover:bg-blue-500/20 transition-colors"
+                >
+                  Use Own API Key
+                </button>
+              )}
+              <button 
+                onClick={reset}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono uppercase tracking-widest hover:bg-zinc-800 transition-colors"
+              >
+                <Home size={14} />
+                Abort Sim
+              </button>
+            </div>
           )}
         </header>
 
@@ -253,9 +316,33 @@ export default function App() {
                       <Info size={14} />
                       <span className="text-[10px] font-mono uppercase tracking-widest font-bold">Training Tip</span>
                     </div>
-                    <p className="text-[11px] text-zinc-400 italic leading-relaxed">
+                    <p className="text-[11px] text-zinc-400 italic leading-relaxed mb-4">
                       "Sometimes, saying nothing is worse than saying the wrong thing. But often, the wrong thing is much, much worse."
                     </p>
+                    
+                    {!state.isGameOver && !state.isWon && (
+                      <div className="space-y-3">
+                        <button
+                          onClick={handleGetHelp}
+                          disabled={isGettingHelp || isLoading}
+                          className="w-full py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-bold uppercase tracking-widest hover:bg-blue-500/20 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                        >
+                          <LifeBuoy size={14} />
+                          {isGettingHelp ? 'Analyzing...' : 'I Need Help'}
+                        </button>
+                        
+                        {helpAdvice && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-300 leading-relaxed"
+                          >
+                            <span className="font-bold block mb-1">Coach's Advice:</span>
+                            {helpAdvice}
+                          </motion.div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
